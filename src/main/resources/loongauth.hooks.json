@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.zonlong.loongauth.hooks",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["DuplicateLoginMixin", "DisconnectMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

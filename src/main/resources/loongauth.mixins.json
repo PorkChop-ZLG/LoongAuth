@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.zonlong.loongauth.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "EntityMixin",
+    "FoodDataMixin",
+    "PlayerMixin",
+    "ServerGamePacketListenerMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

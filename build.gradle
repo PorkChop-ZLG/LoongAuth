@@ -1,0 +1,92 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.1.38'
+}
+
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+
+configurations {
+    embedded { transitive = false }
+    implementation.extendsFrom embedded
+}
+
+runs {
+    configureEach {
+        modSource project.sourceSets.main
+        // In dev there is no packaged Jar-in-Jar for FML to discover.
+        dependencies { runtime project.configurations.embedded }
+    }
+    client {}
+    server { argument '--nogui' }
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neo_version}"
+    embedded 'org.xerial:sqlite-jdbc:3.49.1.0'
+    embedded 'org.bouncycastle:bcprov-jdk18on:1.84'
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test { useJUnitPlatform() }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+processResources {
+    def props = [minecraft_version_range: minecraft_version_range, neo_version: neo_version,
+                 loader_version_range: loader_version_range, mod_id: mod_id, mod_name: mod_name,
+                 mod_license: mod_license, mod_version: mod_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+// Preserve signed upstream jars and their native resources. NeoForge discovers them via Jar-in-Jar.
+def jij = layout.buildDirectory.dir('generated/jarjar')
+def metadata = tasks.register('embeddedMetadata') {
+    inputs.files(configurations.embedded)
+    outputs.dir(jij)
+    doLast {
+        def jars = configurations.embedded.resolvedConfiguration.resolvedArtifacts.collect { a ->
+            def id = a.moduleVersion.id
+            [identifier: [group: id.group, artifact: id.name],
+             version: [range: "[${id.version},)", artifactVersion: id.version],
+             path: "META-INF/jarjar/${a.file.name}", isObfuscated: false]
+        }
+        def file = jij.get().file('metadata.json').asFile
+        file.parentFile.mkdirs()
+        file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([jars:jars]))
+    }
+}
+jar {
+    into('META-INF/jarjar') { from configurations.embedded; from metadata }
+}
+
+// Validate the distributable as well as the development classpath.
+def archive = tasks.named('jar').flatMap { it.archiveFile }
+tasks.register('verifyModJar') {
+    inputs.file(archive)
+    inputs.files(configurations.embedded)
+    doLast {
+        new java.util.zip.ZipFile(archive.get().asFile).withCloseable { zip ->
+            def files = zip.entries().findAll { !it.directory }*.name
+            def required = ['META-INF/neoforge.mods.toml', 'META-INF/jarjar/metadata.json',
+                            'com/zonlong/loongauth/LoongAuth.class', 'loongauth.mixins.json',
+                            'loongauth.hooks.json'] + ['zh_cn','zh_tw','en_us'].collect { "loongauth/lang/${it}.json".toString() }
+            assert files.containsAll(required) : "Missing: ${required - files}"
+            assert !files.any { it.endsWith('.db') || it.endsWith('.log') || it.contains('Probe.class') }
+            def entry = zip.getEntry('META-INF/jarjar/metadata.json')
+            def nested = new groovy.json.JsonSlurper().parse(zip.getInputStream(entry)).jars
+            assert nested*.identifier*.artifact.toSet() == ['sqlite-jdbc','bcprov-jdk18on'].toSet()
+            configurations.embedded.files.each { upstream ->
+                def path = "META-INF/jarjar/${upstream.name}".toString()
+                assert nested*.path.contains(path)
+                assert zip.getEntry(path)?.size == upstream.length()
+            }
+        }
+    }
+}
+check.dependsOn verifyModJar
