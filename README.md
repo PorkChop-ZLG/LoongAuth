@@ -1,34 +1,66 @@
-# 龙之登录 · LoongAuth
+# LoongAuth · 龙之登录
 
-Minecraft Java 1.21.1 · NeoForge · Java 21 · 服务端登录模组
+**作者** PorkChop-ZLG　·　**鸣谢** ChatGPT　·　[English](README.en.md)
 
-把 `loongauth-1.0.0.jar` 放进独立服务端的 `mods` 目录，或放进局域网房主的客户端 `mods` 目录。访客不需要安装 LoongAuth 或资源包。SQLite JDBC 和 Bouncy Castle 已随包提供。其他模组的连接要求仍然有效。
+<img src="src/main/resources/loongauth.png" width="128" alt="银色锁环下，黑色锁面上的金龙盘绕着钥匙孔">
 
-**老服请先限制外部访问。** 首次生成的配置允许自由注册。LoongAuth 不导入 AuthShield 账户或密码。老服必须先核实身份，以免原玩家名被抢注。具体步骤见[服主手册](docs/服主手册.md)。
+给离线服务器和局域网联机加一道登录锁。**只要服主装，来玩的朋友不用装。**
 
-## 默认体验
+我一直很喜欢进服时的大标题，一眼就能看出该注册还是登录。可要是没输密码就退了服，转头打开自己的单人存档，屏幕上还挂着「请登录」，就有点尴尬了。
 
-- 独立离线服需要登录，包括远程 OP。开启正版验证的独立服默认跳过，可改为强制认证。
-- 单人房主直接游玩，开放局域网后访客单独认证。每个存档有自己的访客账户库。
-- 等待时玩家可以转头，服务端限制位移、交互、聊天和指令。内置简体中文、繁体中文和英语提示。
-- 注册用 `/register <密码> <确认密码> [邀请码]`，登录用 `/login <密码>`，改密用 `/changepassword <旧密码> <新密码>`。输入 `/logout` 会原地重新锁定，连接保持在线。
-- 免密重连默认关闭。首次出生点默认关闭。数据库使用 SQLite，MySQL 留待后续版本。
+所以做龙之登录时，我给大标题加了个很短的显示时限。你还没登录，服务器就定时刷新提示。一旦登录成功，服务器会清掉提示，恢复默认动画时长，方便接着播放剧情或欢迎语。
 
-登录大标题每次仅存活 20 个客户端 HUD tick。认证成功时主动清屏并重置动画。直接断线再进单人世界时，文字可能短暂出现，动画时长也可能延续。详见[实测记录](docs/验收清单.md)。
+## 怎么装
 
-## 开发
+Minecraft 1.21.1 · NeoForge 21.1.236 起 · Java 21
 
-在工程根目录使用自带的 Gradle Wrapper。开发基线为 NeoForge 21.1.236，独立服打包验证使用 21.1.268。
+- **开独立服**，把 `loongauth-1.0.0.jar` 放进服务端的 `mods` 目录。离线服默认启用，开启正版验证的服务器默认跳过。
+- **单人存档开放局域网**，房主把模组装在自己的客户端里就行。房主直接玩，来访的朋友需要登录，每个存档的账号分开保存。
 
-```powershell
-.\gradlew.bat clean build
-.\gradlew.bat runServer
-.\gradlew.bat runClient
+> **老服换装前先看这里。** 默认允许自由注册，LoongAuth 不会导入 AuthShield 的旧密码。先限制外部连接，备份存档和旧账号库，再按[服主手册](docs/服主手册.md)开启邀请注册，核实身份后给原玩家发码，避免旧名字被抢注。
+
+## 进服以后怎么用
+
+第一次进服按标题提示注册，以后用密码登录。等待时可以转头看周围，暂时不能走动、操作物品或聊天。提示会跟随玩家的游戏语言，内置简体中文、繁体中文和英语。
+
+| 想做什么 | 输入命令 |
+| --- | --- |
+| 注册账号 | `/reg <密码> <确认密码>` |
+| 拿到了服主的邀请码 | `/reg <密码> <确认密码> <邀请码>` |
+| 登录 | `/l <密码>` |
+| 修改密码 | `/cp <旧密码> <新密码>` |
+| 临时离开电脑，回来再登录 | `/logout`，角色会留在原地，登录倒计时重新开始 |
+| 看当前能用的命令 | `/la help` |
+
+请给游戏服单独设一个密码。客户端命令历史、其他模组或服主使用的面板可能保留输入内容。
+
+## 掉线重连也得输密码吗？
+
+默认需要。服主可以打开 `config/loongauth/config.toml`，找到已有的 `[sessions]`，改成下面这样。
+
+```toml
+[sessions]
+enabled = true
+timeoutMinutes = 10
+allowOperators = false
 ```
 
-首次构建需要下载依赖。构建会运行 JUnit 和 `verifyModJar`，输出到 `build/libs/`。IDEA 可直接打开工程并使用共享的 `build` 配置。服务端与客户端分别使用 `runs/server` 和 `runs/client`。启动开发服前请自行阅读并接受 Minecraft EULA。
+在控制台执行 `loongauth reload` 后，已经登录的普通玩家离服 10 分钟内，用同一身份、同一来源地址重连就能继续玩。主动登出、被踢或重启服务器后仍要登录。共享出口或代理使玩家地址难以区分时，建议保持关闭。
 
-- [服主手册](docs/服主手册.md) · [English setup guide](docs/Setup.md)
-- [设计文档和扩展 API](docs/设计文档.md) · [验收清单与结果](docs/验收清单.md)
+## 直接退服，标题还会跟到单人存档吗？
 
-当前版本供本地测试。尚未对外发布。模组元数据暂用 All Rights Reserved，正式发布前另定许可并复核所带依赖。
+可能短暂闪一下。直接断线时，最后的清屏消息可能送不到。旧文字会在客户端界面恢复更新后的 20 个 tick 内消失，标题动画时长仍可能延续到下个世界。[查看实际测试记录](docs/验收清单.md)
+
+## 服主和开发者
+
+- [服主手册](docs/服主手册.md) · 邀请注册、重置密码、首次出生点、语言文件和 SQLite 备份恢复
+- [设计文档与认证 API](docs/设计文档.md) · 让其他模组在玩家登录后再开始剧情或发放奖励
+- [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/PorkChop-ZLG/LoongAuth/issues) · 请勿公开密码、验证码或账号库
+
+### 从源码构建
+
+使用 Java 21，在工程根目录运行 `.\gradlew.bat clean build`，Linux 或 macOS 使用 `sh ./gradlew clean build`。构建会运行测试并检查发行 JAR，成品在 `build/libs/`。
+
+IDEA 可直接打开工程并使用共享的 `build` 配置。开发任务 `runServer` 和 `runClient` 分别使用 `runs/server` 和 `runs/client`。启动开发服前请阅读并接受 Minecraft EULA。
+
+[MIT 开源许可](LICENSE) · [第三方依赖声明](THIRD_PARTY_NOTICES.md)

@@ -37,9 +37,12 @@ test { useJUnitPlatform() }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 processResources {
+    from(files('LICENSE', 'THIRD_PARTY_NOTICES.md')) { into 'META-INF' }
+    from('licenses') { into 'META-INF/licenses' }
     def props = [minecraft_version_range: minecraft_version_range, neo_version: neo_version,
                  loader_version_range: loader_version_range, mod_id: mod_id, mod_name: mod_name,
-                 mod_license: mod_license, mod_version: mod_version]
+                 mod_license: mod_license, mod_version: mod_version, mod_authors: mod_authors,
+                 mod_credits: mod_credits, mod_homepage: mod_homepage, mod_description: mod_description]
     inputs.properties props
     filesMatching('META-INF/neoforge.mods.toml') { expand props }
 }
@@ -74,9 +77,14 @@ tasks.register('verifyModJar') {
         new java.util.zip.ZipFile(archive.get().asFile).withCloseable { zip ->
             def files = zip.entries().findAll { !it.directory }*.name
             def required = ['META-INF/neoforge.mods.toml', 'META-INF/jarjar/metadata.json',
+                            'loongauth.png', 'META-INF/LICENSE', 'META-INF/THIRD_PARTY_NOTICES.md',
+                            'META-INF/licenses/Apache-2.0.txt', 'META-INF/licenses/Zentus.txt',
+                            'META-INF/licenses/BouncyCastle.txt',
                             'com/zonlong/loongauth/LoongAuth.class', 'loongauth.mixins.json',
                             'loongauth.hooks.json'] + ['zh_cn','zh_tw','en_us'].collect { "loongauth/lang/${it}.json".toString() }
             assert files.containsAll(required) : "Missing: ${required - files}"
+            def icon = javax.imageio.ImageIO.read(zip.getInputStream(zip.getEntry('loongauth.png')))
+            assert icon.width == 512 && icon.height == 512 && icon.colorModel.hasAlpha()
             assert !files.any { it.endsWith('.db') || it.endsWith('.log') || it.contains('Probe.class') }
             def entry = zip.getEntry('META-INF/jarjar/metadata.json')
             def nested = new groovy.json.JsonSlurper().parse(zip.getInputStream(entry)).jars

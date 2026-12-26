@@ -1,13 +1,17 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
+issueTrackerURL="${mod_homepage}/issues"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
-authors="PorkChop-ZLG"
-description="Server-side login and registration for dedicated servers and LAN guests. No client installation required."
+displayURL="${mod_homepage}"
+logoFile="${mod_id}.png"
+authors="${mod_authors}"
+credits="${mod_credits}"
+description="""${mod_description}"""
 
 [[mixins]]
 config="loongauth.mixins.json"
