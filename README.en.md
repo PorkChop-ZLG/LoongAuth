@@ -1,5 +1,7 @@
 # LoongAuth · 龙之登录
 
+[![Build and test](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml)
+
 **Author** PorkChop-ZLG　·　**Special thanks** ChatGPT　·　[简体中文](README.md)
 
 <img src="src/main/resources/loongauth.png" width="128" alt="A black padlock with a silver shackle and a gold dragon curled around the keyhole">
@@ -54,8 +56,13 @@ Briefly. If you disconnect before logging in, the last clear message may never r
 ## Server owners and developers
 
 - [Setup guide](docs/Setup.md) · Invitations, password resets, translations, backups and recovery
-- [Design and authentication API in Chinese](docs/设计文档.md) · Start quests or grant rewards after login
-- [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/PorkChop-ZLG/LoongAuth/issues) · Keep passwords, one-time codes and account databases private.
+- [Authentication API and Java examples](docs/API.en.md) · [Design in Chinese](docs/设计文档.md) · Start quests or grant rewards after login
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/PorkChop-ZLG/LoongAuth/issues/new/choose)
+- [Report security issues privately](SECURITY.md) · Keep vulnerability details, passwords, one-time codes and account databases private.
+
+### Download a test build
+
+Sign in to GitHub and choose a successful, trusted `main` run in [Actions](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml). Under **Artifacts**, download `loongauth-test-<commit>`. Extract the JAR into your test server’s `mods/` folder. Test builds are kept for 14 days. Official releases are published separately.
 
 ### Building from source
 

@@ -1,0 +1,50 @@
+name: "翻译问题 / Translation"
+description: "纠正文案或反馈缺失翻译 / Fix wording or report missing text"
+title: "[Translation] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        可以用中文或英文填写。这里会公开展示。疑似漏洞请走[私密报告渠道](https://github.com/PorkChop-ZLG/LoongAuth/security/policy)。
+        English or Chinese is welcome. This form is public. [Report suspected vulnerabilities privately](https://github.com/PorkChop-ZLG/LoongAuth/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: "LoongAuth 版本 / LoongAuth version"
+    validations:
+      required: true
+  - type: input
+    id: locale
+    attributes:
+      label: "语言代码 / Locale"
+      placeholder: "zh_cn, zh_tw, en_us"
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: "出现位置或语言键 / Location or message key"
+      placeholder: "登录副标题 / login.hint"
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: "当前文字 / Current text"
+      description: "缺失时写明缺失。 / Indicate if the text is missing."
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "建议译文 / Suggested translation"
+      description: "请保留原有占位符。 / Keep existing placeholders such as {time}."
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前检查 / Privacy check
+      options:
+        - label: 我已移除密码、一次性码、账号库、IP 和个人信息。 / I removed passwords, one-time codes, databases, IPs and personal details.
+          required: true

@@ -1,5 +1,7 @@
 # LoongAuth · 龙之登录
 
+[![构建与测试](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml)
+
 **作者** PorkChop-ZLG　·　**鸣谢** ChatGPT　·　[English](README.en.md)
 
 <img src="src/main/resources/loongauth.png" width="128" alt="银色锁环下，黑色锁面上的金龙盘绕着钥匙孔">
@@ -54,8 +56,13 @@ allowOperators = false
 ## 服主和开发者
 
 - [服主手册](docs/服主手册.md) · 邀请注册、重置密码、首次出生点、语言文件和 SQLite 备份恢复
-- [设计文档与认证 API](docs/设计文档.md) · 让其他模组在玩家登录后再开始剧情或发放奖励
-- [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/PorkChop-ZLG/LoongAuth/issues) · 请勿公开密码、验证码或账号库
+- [认证 API 与 Java 示例](docs/API.md) · [设计文档](docs/设计文档.md) · 让其他模组在玩家登录后再开始剧情或发放奖励
+- [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/PorkChop-ZLG/LoongAuth/issues/new/choose)
+- [安全问题私密报告](SECURITY.md) · 请勿公开漏洞细节、密码、验证码或账号库
+
+### 下载测试版
+
+在 [Actions](https://github.com/PorkChop-ZLG/LoongAuth/actions/workflows/build.yml) 选择可信的 `main` 分支成功构建，登录 GitHub 后从 **Artifacts** 下载 `loongauth-test-<提交编号>`，解压后将 JAR 放进测试服的 `mods/`。测试包保留 14 天，正式版本另行发布。
 
 ### 从源码构建
 

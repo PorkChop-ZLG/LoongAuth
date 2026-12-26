@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题私密报告 / Private security reports
+    url: https://github.com/PorkChop-ZLG/LoongAuth/security/advisories/new
+    about: 请勿在公开 Issue 发布漏洞细节。 / Keep vulnerability details out of public issues.
