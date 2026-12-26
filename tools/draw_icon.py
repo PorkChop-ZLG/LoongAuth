@@ -24,83 +24,85 @@ COLORS = {key: ImageColor.getcolor(rgb, "RGBA") for key, rgb in PALETTE.items()}
 
 # Silver-grey steel shackle. The last two rows shade the metal inside the sockets.
 SHACKLE = """
-...........kkkkkkkkkk...........
-........kkkallllllllmkkk........
-......kkalhhhhhhlllllaamkk......
-.....kalhhhlllaaaaaaaaaammk.....
-....kalhlllaaammmmmmmmaaammk....
-...kalhllaammssssssssmmmaaamk...
-..kalhllaamsskkkkkkssmmmaaammk..
-..kalhlamskkk......kkksmmaaamk..
-.kalhlamskk..........kksmaaammk.
-.kalhlamsk............ksmmaaamk.
-.kalhlmsk..............ksmaalmk.
-kalhlmsk................ksmaalmk
-kalhlmsk................ksmaalmk
-kalhlmsk................ksmaalmk
-kalhlmsk................ksmaalmk
-kalhlmsk................ksmaalmk
-kallamsk................ksmaalmk
-kmllmssk................ksmaammk
-ksmmmssk................kssmmmsk
+..........kkkkkkkk..........
+.......kkkallllllmkkk.......
+.....kkalhhhhlllllaamkk.....
+....kalhhlllaaaaaaaammmk....
+...kalhllaammmmmmmmmaaamk...
+..kalhlamsskkkkkkssmmaaamk..
+..kalhamskk......kksmaaamk..
+.kalhlmsk..........ksmaaamk.
+.kalhmsk............ksmaamk.
+kalhlmsk............ksmalamk
+kalhmsk..............ksmalmk
+kalhmsk..............ksmalmk
+kalhmsk..............ksmalmk
+kalhmsk..............ksmalmk
+kalhmsk..............ksmalmk
+kalamsk..............ksmaamk
+kmlamsk..............ksmaamk
+ksmmssk..............kssmmsk
 """.strip()
 
 SOCKET = """
-.kkkkkkkk.
-kyggoooork
-krrooouuuk
-kkkkkkkkkk
+.kkkkkkk.
+kyggooork
+krroouuuk
+kkkkkkkkk
 """.strip()
 
 # Gold inlay. Dots leave the enamel showing through the design.
 DRAGON = """
-.................yyy...yy.................
-...................gg...gg................
-...........yyyyy....gggg..g...............
-..............yyygg...gggg.gg.............
-.......yyyyyy.....gggg..gggggg............
-.....yyyyggggggg.....gggggyyyyyg..........
-...........yyyggggggggggggggg..gg...yyy...
-.......yyyyyyygggggggggggggggg..gggggggg..
-....yyyyyggggggggooooo...gggggggggggg.gg..
-..yyggg..ggggggoooo....ggggggggggggggggg..
-.gg....yyyyggooo..........ogg....g..ogo...
-.....yyyggggoo.............gggg...g.......
-....yygggggoo.................ooggg.......
-..yyyggggoo.....................gg........
-.yygggggoo....................ooo.........
-yygg.gggo.................................
-gg..yyggo.........................yyyy....
-...yygggo.......................yyggggg...
-...yygggo......................yg...yygg..
-..yyggggg......................g.....ygg..
-..gggggggg...........................gggo.
-..gggggggg..........................gggoo.
-..ogg.ggggg.......................ggggooo.
-...oo..ggggg....................gggggooo..
-....o...gggggg................gggggooo....
-.........gggggggg..........ggggggooo......
-...........oggggggggggggggggggooo.........
-..........ggggg....ggggggggooo............
-.........gggg..gg.....ooooo...............
-..........oog...gg........................
-............ggggo.........................
+............yyy...yy............
+..............yg...gg...........
+........yyyy...gg....g..........
+..........yygg..gggg.gg.........
+.....yyyy...ggg...ggg.g.........
+...yyggggggg..ggg...gggg........
+........yyggggggggggyyyyg...yy..
+......yyyyyggggggggggg.gggygggg.
+....yyyygggggggooggggg..ggggg.g.
+..yygggg.ggggooo..ggggggggggggg.
+.gg...yygggoo.......ogg.....go..
+g....yyggoo..........ggg..g.....
+....yygggo.............gggg.....
+...yygggo...............go......
+..yyggggo..............oo.......
+.ygggggo........................
+ygggggo.........................
+ygg.ygo...................yyy...
+gg.yggo.................yygggg..
+g..yggo................yg...yyg.
+..yyggg................g.....yg.
+..ygggg......................gg.
+..gggggg....................ggo.
+..gg.ggg...................gggoo
+..og.gggg.................gggoo.
+...o..gggg..............ggggoo..
+.......ggggg..........gggggoo...
+........ggggggg....gggggggoo....
+.........gggggggggggggggoo......
+........gggg..gggggggooo........
+.......ggg..gg...oooo...........
+........ogg..gg.................
+..........gggo..................
 """.strip()
 
 KEYHOLE = """
-....yyyy....
-..yyxxxxyy..
-.yyxxxxxxgy.
-.gxxxxxxxxg.
-ygxxxxxxxxgg
-ygxxxxxxxxgg
-.gxxxxxxxxg.
-..ggxxxxgg..
-...gxxxxg...
-...gxxxxg...
-..ggxxxxgg..
-..gxxxxxxg..
-..gggggggg..
+...yyyy...
+.yyxxxxyy.
+.yxxxxxxg.
+ygxxxxxxgg
+ygxxxxxxgg
+ygxxxxxxgg
+.gxxxxxxg.
+..gxxxxg..
+..gxxxxg..
+..gxxxxg..
+..gxxxxg..
+.gxxxxxxg.
+.gxxxxxxg.
+.gggggggg.
 """.strip()
 
 
@@ -121,34 +123,34 @@ def sprite():
         for x in range(start, end + 1):
             pixels[x, y] = COLORS[color]
 
-    stamp(pixels, 16, 2, SHACKLE)
-    for x in (15, 39):
-        stamp(pixels, x, 20, SOCKET)
+    stamp(pixels, 18, 2, SHACKLE)
+    for x in (17, 38):
+        stamp(pixels, x, 19, SOCKET)
 
-    # Stack cut-corner plates to leave a one-pixel lip around the black face.
+    # 42 x 40 case with a one-pixel lip around the black face.
     def plate(x, top, bottom, cut, color):
         for y in range(top, bottom + 1):
             inset = max(0, cut - min(y - top, bottom - y))
             line(y, x + inset, 63 - x - inset, color)
 
-    plate(7, 23, 61, 5, "k")
-    plate(8, 24, 60, 4, "u")
-    plate(9, 24, 59, 4, "o")
-    plate(10, 26, 58, 3, "f")
-    line(58, 13, 50, "v")
-    line(24, 13, 50, "y")
-    line(25, 13, 50, "g")
+    plate(11, 22, 61, 5, "k")
+    plate(12, 23, 60, 4, "u")
+    plate(13, 23, 59, 4, "o")
+    plate(14, 24, 58, 3, "f")
+    line(58, 17, 46, "v")
+    line(23, 17, 46, "y")
     for i in range(4):
-        pixels[12 - i, 25 + i] = COLORS["y"]
-        pixels[51 + i, 25 + i] = COLORS["g"]
-    for y in range(29, 56):
-        pixels[9, y] = COLORS["g" if y < 43 else "o"]
-        pixels[53, y] = COLORS["v"]
-    for x in (15, 39):
-        line(24, x, x + 9, "g")
+        pixels[16 - i, 24 + i] = COLORS["y"]
+        pixels[47 + i, 24 + i] = COLORS["g"]
+    for y in range(28, 56):
+        pixels[13, y] = COLORS["g" if y < 42 else "o"]
+        pixels[49, y] = COLORS["v"]
+    for x in (17, 38):
+        line(23, x, x + 8, "g")
 
-    stamp(pixels, 11, 27, DRAGON)
-    stamp(pixels, 26, 39, KEYHOLE)
+    # Keep the 32 x 33 inlay centered independently of the keyhole.
+    stamp(pixels, 16, 25, DRAGON)
+    stamp(pixels, 27, 36, KEYHOLE)
     return image
 
 
