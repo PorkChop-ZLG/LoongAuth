@@ -1,5 +1,6 @@
 package com.zonlong.loongauth;
 
+import com.google.common.net.InetAddresses;
 import com.mojang.logging.LogUtils;
 import com.zonlong.loongauth.api.AuthEvents.*;
 import com.zonlong.loongauth.api.AuthState;
@@ -31,12 +32,14 @@ final class AuthServer {
     final Set<ServerGamePacketListenerImpl> kicked = Collections.newSetFromMap(
             new com.google.common.collect.MapMaker().weakKeys().makeMap());
     final Map<UUID, Login> online = new HashMap<>();
+    // Server-thread only. Guard ticks never need to visit authenticated connections.
+    final Set<Login> pending = new LinkedHashSet<>();
     final Admin admin;
     private final Path configDir, worldConfig, dataDir;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64), Thread.ofPlatform().name("LoongAuth-DB").daemon().factory());
     private AccountStore database; // accessed on worker only
-    private long nextBackup, nextPrune;
+    private long nextBackup, nextPrune, nextHistoryPrune;
     private boolean started;
     boolean stopping;
     volatile Settings cfg;
@@ -77,6 +80,8 @@ final class AuthServer {
         Settings candidate = initial ? Settings.load(configDir,worldConfig) : Settings.reload(configDir,worldConfig);
         Messages messages = Messages.load(configDir,candidate);
         FirstSpawn point = FirstSpawn.read(spawnFile);
+        if (initial || candidate.retentionDays() != cfg.retentionDays()
+                || candidate.maxEntriesPerAccount() != cfg.maxEntriesPerAccount()) nextHistoryPrune = 0;
         cfg = candidate;
         lang = messages;
         firstSpawn = point;
@@ -127,6 +132,7 @@ final class AuthServer {
             p.connection.disconnect(message(p,"duplicate"));
             return;
         }
+        pending.add(l);
         l.check();
     }
 
@@ -143,6 +149,8 @@ final class AuthServer {
         Login l = online.get(p.getUUID());
         if (l == null || l.player != p) return;
         online.remove(l.id);
+        pending.remove(l);
+        if (!l.closed && !l.state.allowed() && cfg.detailed()) l.log("disconnected while " + l.state);
         l.closed = true;
         Guard.release(p);
         if (l.state == AUTHENTICATED) {
@@ -156,7 +164,20 @@ final class AuthServer {
         if (!enabled || stopping) return;
         if (!started && server.isPublished()) initialize();
         long time = now();
-        for (Login l : List.copyOf(online.values())) l.tick(time);
+        if (!pending.isEmpty()) {
+            // A disconnect during tick may synchronously remove its Login.
+            for (Login l : List.copyOf(pending)) l.tick(time);
+        }
+        if (started && time >= nextHistoryPrune) {
+            nextHistoryPrune = time + 86_400_000L;
+            submit(db -> {
+                Settings policy = cfg;
+                db.pruneHistory(policy.retentionDays(),policy.maxEntriesPerAccount());
+                return true;
+            }).whenComplete((ok,error) -> {
+                if (error != null) LOG.warn("IP history cleanup failed ({})",cause(error).getClass().getSimpleName());
+            });
+        }
         if (time >= nextPrune) {
             nextPrune = time + 60000;
             sessions.prune(time);
@@ -174,6 +195,7 @@ final class AuthServer {
     void stop() {
         stopping = true;
         for (Login l : List.copyOf(online.values())) leave(l.player);
+        pending.clear();
         kicked.clear();
         worker.shutdown();
         try {
@@ -195,6 +217,6 @@ final class AuthServer {
 
     static String address(ServerPlayer p) {
         return p.connection.getRemoteAddress() instanceof InetSocketAddress socket && socket.getAddress() != null
-                ? socket.getAddress().getHostAddress() : "";
+                ? InetAddresses.toAddrString(socket.getAddress()) : "";
     }
 }

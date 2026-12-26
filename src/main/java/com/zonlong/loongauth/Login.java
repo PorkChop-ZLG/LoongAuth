@@ -18,10 +18,11 @@ final class Login {
     ServerPlayer player;
     AuthState state = CHECKING;
     volatile boolean closed;
-    boolean noTicket;
+    volatile boolean noTicket;
     private final LoginView display = new LoginView();
     private volatile long deadline;
-    private long nextAttempt;
+    private long nextAttempt, requestAt;
+    private boolean registering;
     private volatile int generation;
     private boolean changing;
 
@@ -33,6 +34,15 @@ final class Login {
         ip = AuthServer.address(p);
     }
 
+    void log(String event) {
+        String address = s.cfg.showInLogs() && !ip.isEmpty() ? " ip=" + ip : "";
+        AuthServer.LOG.info("LoongAuth player={} {}{}",name,event,address);
+    }
+
+    private void detail(String event) {
+        if (s.cfg.detailed()) log(event);
+    }
+
     boolean canResume() {
         return s.cfg.sessions() && !ip.isBlank()
             && (s.cfg.allowOperators() || !s.server.getPlayerList().isOp(player.getGameProfile()));
@@ -42,11 +52,19 @@ final class Login {
         return !closed && !s.stopping && s.online.get(id) == this && player.connection.getConnection().isConnected();
     }
 
-    private <T> void async(AuthServer.Query<T> action, Consumer<T> result) {
+    private <T> void async(String phase, AuthServer.Query<T> action, Consumer<T> result) {
+        requestAt = AuthServer.now();
+        long queued = requestAt;
         int request = generation;
         s.submit(db -> {
             if (closed || request != generation) return null;
-            return action.run(db);
+            long start = AuthServer.now();
+            try {
+                return action.run(db);
+            } finally {
+                if (s.cfg.detailed()) log(phase + " queueMs=" + (start-queued)
+                        + " workerMs=" + (AuthServer.now()-start));
+            }
         }).whenCompleteAsync((value,error) -> {
             if (!current() || request != generation) return;
             changing = false;
@@ -64,26 +82,34 @@ final class Login {
     }
 
     void check() {
+        detail("checking account");
         Guard.freeze(player);
         deadline = AuthServer.now() + s.cfg.loginSeconds()*1000L;
         boolean ticket = s.sessions.consume(id,ip,AuthServer.now()) && canResume();
         if (limited()) return;
-        async(db -> {
+        record Lookup(Account account, boolean resumed) {}
+        async("lookup",db -> {
             Account a = db.find(id,name).orElse(null);
-            if (a != null && !a.resetting() && ticket) db.markAuthenticated(id);
-            return a;
-        }, a -> {
+            boolean resume = a != null && !a.resetting() && ticket && !noTicket && !closed && s.cfg.sessions()
+                    && AuthServer.now() < deadline;
+            if (resume) db.markAuthenticated(id,ip,s.cfg.maxEntriesPerAccount());
+            return new Lookup(a,resume);
+        }, result -> {
+            Account a = result.account();
             if (a == null) {
                 if (s.cfg.registration().equals("CLOSED")) deny("closed");
                 else waitFor(PENDING_REGISTER);
             } else if (a.resetting()) waitFor(PENDING_RESET);
-            else if (ticket && canResume()) complete(Reason.SESSION);
+            else if (result.resumed() && !noTicket && canResume()) complete(Reason.SESSION);
             else waitFor(PENDING_LOGIN);
         });
     }
 
     private void waitFor(AuthState target) {
+        s.pending.add(this);
+        registering = target == PENDING_REGISTER;
         state = target;
+        detail("waiting " + target);
         nextAttempt = 0;
         deadline = AuthServer.now() + 1000L * (target == PENDING_REGISTER ? s.cfg.registerSeconds() : s.cfg.loginSeconds());
     }
@@ -93,13 +119,17 @@ final class Login {
         if (now >= deadline) { deny("timeout"); return; }
         if (state == PENDING_REGISTER && s.cfg.registration().equals("CLOSED")) { deny("closed"); return; }
         Guard.tick(player);
-        if (state == CHECKING || state == AUTHENTICATING) return;
+        if (state == CHECKING || state == AUTHENTICATING) {
+            if (now-requestAt >= 300)
+                display.update(player,s.cfg,s.lang,"working",registering,now,deadline);
+            return;
+        }
         String key = switch (state) {
             case PENDING_REGISTER -> s.cfg.registration().equals("INVITE") ? "invite" : "register";
             case PENDING_RESET -> "reset";
             default -> "login";
         };
-        display.update(player,s.cfg,s.lang,key,now,deadline);
+        display.update(player,s.cfg,s.lang,key,registering,now,deadline);
     }
 
     void logout(Exit reason, boolean reset) {
@@ -110,11 +140,18 @@ final class Login {
         s.sessions.revoke(id);
         waitFor(reset ? PENDING_RESET : PENDING_LOGIN);
         Guard.freeze(player);
-        if (wasOnline) NeoForge.EVENT_BUS.post(new PlayerLogoutEvent(player,reason));
+        if (wasOnline) {
+            log("logged out " + reason);
+            NeoForge.EVENT_BUS.post(new PlayerLogoutEvent(player,reason));
+        }
         s.tell(player,"loggedout");
     }
 
     void deny(String key) {
+        if (closed) return;
+        s.pending.remove(this);
+        if (key.equals("timeout")) key = registering ? "v11.register.timeout" : "v11.login.timeout";
+        log("denied " + key);
         noTicket = true;
         closed = true;
         s.sessions.revoke(id);
@@ -132,11 +169,16 @@ final class Login {
         state = back;
         long now = AuthServer.now();
         int left = s.cfg.maxFailures()-s.sessions.fail(id,name,ip,now,s.cfg.cooldownMinutes());
+        detail("failed " + key + " remaining=" + Math.max(0,left));
         if (left <= 0) deny("cooldown");
         else {
-            if (key.equals("wrong")) display.wrong(left,now);
-            s.tell(player,key);
-            s.tell(player,"wrong.hint","attempts",left);
+            if (key.equals("wrong")) {
+                display.wrong(left,now);
+                s.tell(player,"v11.wrong.chat","attempts",left);
+            } else {
+                s.tell(player,key);
+                s.tell(player,"wrong.hint","attempts",left);
+            }
         }
     }
 
@@ -167,14 +209,14 @@ final class Login {
             String policy = s.cfg.registration();
             if (policy.equals("CLOSED")) { deny("closed"); return; }
             boolean invite = policy.equals("INVITE");
-            if (args.length != (invite ? 3 : 2)) { s.tell(player,invite ? "invite.hint" : "register.hint"); return; }
+            if (args.length != (invite ? 3 : 2)) { LoginView.prompt(player,s.cfg,s.lang,invite ? "invite" : "register"); return; }
             if (!validNew(args[0],args[1])) return;
             begin();
-            async(db -> {
+            boolean auto = s.cfg.autoLogin();
+            async("register",db -> {
                 String hash = Passwords.hash(args[0]);
                 if (closed || !policy.equals(s.cfg.registration()) || AuthServer.now() >= deadline) return false;
-                db.register(id,name,hash,invite ? args[2] : null);
-                if (s.cfg.autoLogin()) db.markAuthenticated(id);
+                db.register(id,name,hash,invite ? args[2] : null,ip,auto,s.cfg.maxEntriesPerAccount());
                 return true;
             }, ok -> {
                 if (!ok) { deny("closed"); return; }
@@ -183,18 +225,21 @@ final class Login {
                     AuthServer.LOG.warn("Cannot place player {} at the configured first spawn",id);
                     s.tell(player,"spawnfailed");
                 }
-                if (s.cfg.autoLogin()) complete(Reason.REGISTER);
+                if (auto) complete(Reason.REGISTER);
                 else {
+                    log("registered, awaiting login");
+                    s.tell(player,"v11.registered.manual");
                     Guard.freeze(player);
                     waitFor(PENDING_LOGIN);
                 }
             });
         } else if (cmd.equals("login") && state == PENDING_LOGIN && args.length == 1) {
             begin();
-            async(db -> {
+            async("login",db -> {
                 Account account = db.find(id,name).orElseThrow();
                 if (account.resetting() || !Passwords.matches(args[0],account.hash())) return false;
-                db.markAuthenticated(id);
+                if (closed || AuthServer.now() >= deadline) return false;
+                db.markAuthenticated(id,ip,s.cfg.maxEntriesPerAccount());
                 return true;
             }, ok -> {
                 if (ok) complete(Reason.LOGIN);
@@ -203,12 +248,10 @@ final class Login {
         } else if (cmd.equals("reset") && state == PENDING_RESET && args.length == 3) {
             if (!validNew(args[1],args[2])) return;
             begin();
-            async(db -> {
+            async("reset",db -> {
                 String hash = Passwords.hash(args[1]);
                 if (closed || AuthServer.now() >= deadline) return false;
-                if (!db.reset(id,args[0],hash)) return false;
-                db.markAuthenticated(id);
-                return true;
+                return db.resetAndAuthenticate(id,args[0],hash,ip,s.cfg.maxEntriesPerAccount());
             }, ok -> {
                 if (ok) complete(Reason.RESET);
                 else failed(PENDING_RESET,"invalidcode");
@@ -219,16 +262,19 @@ final class Login {
             noTicket = true;
             nextAttempt = AuthServer.now()+750;
             s.sessions.revoke(id);
-            async(db -> {
+            async("change-password",db -> {
                 Account a = db.find(id,name).orElseThrow();
                 return !a.resetting() && Passwords.matches(args[0],a.hash())
                     && db.change(id,a.hash(),Passwords.hash(args[1]));
             }, ok -> {
                 if (ok) {
                     s.sessions.unlock(id);
+                    log("password changed");
                     s.tell(player,"changed");
                 } else failed(AUTHENTICATED,"wrong");
             });
+        } else if (cmd.equals("login") && state == PENDING_LOGIN) {
+            LoginView.prompt(player,s.cfg,s.lang,"login");
         } else s.tell(player,state == AUTHENTICATED && cmd.equals("login") ? "loaded" : "usage");
     }
 
@@ -242,9 +288,17 @@ final class Login {
         noTicket = reason == Reason.RESET;
         display.clear(player);
         Guard.release(player);
+        s.pending.remove(this);
         state = AUTHENTICATED;
+        log("authenticated " + reason);
         nextAttempt = 0;
-        var feedback = s.message(player,reason == Reason.SESSION ? "resumed" : "welcome","player",name);
+        String message = switch (reason) {
+            case SESSION -> "resumed";
+            case REGISTER -> "v11.registered";
+            case LOGIN -> "v11.signedin";
+            case RESET -> "v11.reset.done";
+        };
+        var feedback = s.message(player,message,"player",name);
         player.displayClientMessage(feedback,s.cfg.actionBar());
         if (reason == Reason.LOGIN) NeoForge.EVENT_BUS.post(new PlayerLoginEvent(player));
         if (reason == Reason.SESSION) NeoForge.EVENT_BUS.post(new PlayerSessionRestoreEvent(player));

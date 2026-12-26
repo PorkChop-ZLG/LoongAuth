@@ -25,9 +25,9 @@ class SettingsTest {
         assertEquals("OPEN", defaults.registration());
         assertEquals(24, defaults.inviteHours());
         assertTrue(defaults.autoLogin());
-        assertEquals(120, defaults.registerSeconds());
-        assertEquals(60, defaults.loginSeconds());
-        assertFalse(defaults.sessions());
+        assertEquals(300, defaults.registerSeconds());
+        assertEquals(300, defaults.loginSeconds());
+        assertTrue(defaults.sessions());
         assertFalse(defaults.allowOperators());
         assertEquals(10, defaults.timeoutMinutes());
         assertTrue(defaults.title() && defaults.subtitle() && defaults.actionBar() && defaults.chat());

@@ -1,9 +1,26 @@
 # 更新日志 · Changelog
 
-## 1.0.0 · 未发布 / Unreleased
+## 1.1.0 · 未发布 / Unreleased
+
+### 更新
+
+- 新装默认给注册和登录各 5 分钟，普通玩家同地址免密重连 10 分钟，OP 默认排除。升级保留已有设置。
+- 聊天指令可点击填入前缀，三种语言分别提供标题、提示和分色倒计时。每 tick 只检查待认证玩家。
+- 新增精简与详细认证日志、账号认证统计和 `ip`、`iphistory`、`iplookup`、`alts` 查询。默认不在 LoongAuth 认证日志显示地址。
+- 账号库自动备份并升级到版本 2，保留 LoongAuth 1.0 账号。启用认证时记录 IP，升级前请阅读[保留和回退说明](docs/服主手册.md)。
+
+### Changes
+
+- New installs allow five minutes for registration and login, with ten-minute same-address reconnects for non-operators. Existing values take precedence.
+- Clickable command hints, localized countdowns and delayed verification feedback. Only pending players receive authentication ticks.
+- Added optional detailed logs, account counters and the `ip`, `iphistory`, `iplookup` and `alts` queries. Authentication logs omit addresses by default.
+- The automatic schema upgrade creates a verified backup and keeps LoongAuth 1.0 accounts. Authentication stores IPs. Review [retention and rollback](docs/Setup.md) before upgrading.
+
+## 1.0.0
 
 ### 新增
 
+- 将 AuthShield 标记为不兼容模组，避免两套登录指令同时生效。
 - 支持独立服和局域网。房主直接游玩，访客无须安装 LoongAuth。
 - 提供自由注册、关闭注册、绑定玩家名的一次性邀请码，以及改密、登出、重置和注销命令。
 - 等待认证时原地冻结，允许转头。支持简中、繁中和英文大标题、快捷栏倒计时及聊天提示。
@@ -15,6 +32,7 @@
 
 ### Added
 
+- Declared AuthShield incompatible to prevent conflicting login commands.
 - Server-side login for dedicated servers and LAN guests. The local host is exempt.
 - Open, closed and invite-only registration, password changes, in-place logout, account resets and removal.
 - Movement and interaction limits while waiting, with titles, countdowns and chat prompts in English, Simplified Chinese and Traditional Chinese.

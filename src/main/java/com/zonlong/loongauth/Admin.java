@@ -1,6 +1,14 @@
 package com.zonlong.loongauth;
 
+import com.google.common.net.InetAddresses;
 import com.zonlong.loongauth.api.AuthEvents.Exit;
+import com.zonlong.loongauth.store.AccountStore;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.MutableComponent;
 import com.zonlong.loongauth.store.Account;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -42,17 +50,20 @@ final class Admin {
     void help(CommandSourceStack src) {
         ServerPlayer player = src.getPlayer();
         if (player != null) {
-            String key = switch (s.state(player)) {
-                case PENDING_REGISTER -> s.cfg.registration().equals("INVITE") ? "invite.hint" : "register.hint";
-                case PENDING_LOGIN -> "login.hint";
-                case PENDING_RESET -> "reset.hint";
-                case AUTHENTICATED -> "signedin.help";
-                case EXEMPT -> null;
-                default -> "working.hint";
-            };
-            if (key != null) send(src,key);
+            switch (s.state(player)) {
+                case PENDING_REGISTER -> LoginView.prompt(player,s.cfg,s.lang,
+                        s.cfg.registration().equals("INVITE") ? "invite" : "register");
+                case PENDING_LOGIN -> LoginView.prompt(player,s.cfg,s.lang,"login");
+                case PENDING_RESET -> LoginView.prompt(player,s.cfg,s.lang,"reset");
+                case AUTHENTICATED -> send(src,"signedin.help");
+                case EXEMPT -> { }
+                default -> send(src,"working.hint");
+            }
         }
-        if (permitted(src)) send(src,owner(src) ? "adminhelp" : "operator.help");
+        if (permitted(src)) {
+            send(src,owner(src) ? "adminhelp" : "operator.help");
+            send(src,"v11.ip.help");
+        }
     }
 
     private <T> void query(CommandSourceStack src,AuthServer.Query<T> action,Consumer<T> reply) {
@@ -92,7 +103,7 @@ final class Admin {
                 case "version" -> raw(src,"LoongAuth " + ModList.get().getModContainerById("loongauth")
                         .orElseThrow().getModInfo().getVersion());
                 case "stats" -> query(src,db -> db.count(),count -> send(src,"stats","total",count,"online",
-                        s.server.getPlayerCount(),"pending",s.online.values().stream().filter(l -> !l.state.allowed()).count()));
+                        s.server.getPlayerCount(),"pending",s.pending.size()));
                 case "reload" -> {
                     s.settings(false);
                     send(src,"reloaded");
@@ -111,7 +122,10 @@ final class Admin {
                     send(src,"cleared");
                 }
                 case "invite" -> invite(src,a);
-                case "info","clearsession","unlock","logout","resetpassword","unregister" -> {
+                case "info","ip","iphistory","iplookup","alts" -> {
+                    if (!addressQuery(src,a)) return 0;
+                }
+                case "clearsession","unlock","logout","resetpassword","unregister" -> {
                     if (a.length < 2) { send(src,"usage"); return 0; }
                     if (action.equals("unlock") && s.sessions.unlockName(a[1])) {
                         send(src,"cleared");
@@ -135,12 +149,89 @@ final class Admin {
         }
     }
 
+    private static final DateTimeFormatter TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
+    private String time(long millis) {
+        return millis == 0 ? "—" : TIME.format(Instant.ofEpochMilli(millis));
+    }
+
+    private boolean addressQuery(CommandSourceStack src,String[] args) {
+        String cmd = args[0];
+        boolean single = cmd.equals("info") || cmd.equals("ip");
+        if (args.length < 2 || args.length > (single ? 2 : 3) || args[1].length() > 64
+                || args[1].codePoints().anyMatch(Character::isISOControl)) {
+            send(src,"v11.ip.help");
+            return false;
+        }
+        String input = args[1];
+        if (single) {
+            query(src,db -> db.profile(input),profile -> describe(src,profile,cmd.equals("ip")));
+            return true;
+        }
+        int page;
+        String target;
+        try {
+            page = args.length == 3 ? Integer.parseInt(args[2]) : 1;
+            if (page < 1) throw new IllegalArgumentException();
+            target = cmd.equals("iplookup") ? InetAddresses.toAddrString(InetAddresses.forString(input)) : input;
+        } catch (IllegalArgumentException badInput) {
+            send(src,"v11.ip.help");
+            return false;
+        }
+        query(src,db -> switch (cmd) {
+            case "iplookup" -> db.lookup(target,page);
+            case "iphistory" -> db.history(target,page);
+            default -> db.related(target,page);
+        }, result -> renderPage(src,cmd,target,page,result));
+        return true;
+    }
+
+    private void describe(CommandSourceStack src,AccountStore.Profile profile,boolean addresses) {
+        Login login = s.online.get(profile.uuid());
+        String state = login == null ? (profile.resetting() ? "RESET" : "OFFLINE") : login.state.name();
+        send(src,"account","player",profile.name(),"uuid",profile.uuid(),"state",state);
+        if (!addresses) {
+            send(src,"v11.account.detail","created",time(profile.created()),"last",time(profile.lastAuth()),
+                    "count",profile.count());
+            return;
+        }
+        String unknown = s.message(src.getPlayer(),"v11.ip.unknown").getString();
+        privateReply(src,s.message(src.getPlayer(),"v11.ip.detail",
+                "current",login == null || login.ip.isEmpty() ? unknown : login.ip,
+                "registration",profile.registeredIp() == null ? unknown : profile.registeredIp(),
+                "last",profile.lastIp() == null ? unknown : profile.lastIp()));
+    }
+
+    private void renderPage(CommandSourceStack src,String cmd,String target,int page,AccountStore.Page result) {
+        if (result.entries().isEmpty()) { send(src,"missing"); return; }
+        var p = src.getPlayer();
+        privateReply(src,s.message(p,"v11.ip.page","query",cmd,"target",target,"page",page));
+        for (var row : result.entries()) {
+            privateReply(src,s.message(p,"v11."+cmd+".row","label",row.label(),"first",time(row.first()),
+                    "last",time(row.last()),"count",row.count()));
+        }
+        if (cmd.equals("alts")) send(src,"v11.ip.shared");
+        if (page > 1 || result.more()) {
+            var buttons = Component.empty();
+            String command = "/loongauth " + cmd + " " + target + " ";
+            if (page > 1) buttons.append(link(p,"v11.previous",command + (page-1)));
+            if (result.more()) buttons.append(link(p,"v11.next",command + (page+1)));
+            privateReply(src,buttons);
+        }
+    }
+
+    private MutableComponent link(ServerPlayer p,String key,String command) {
+        if (p == null) return Component.literal(command + "  ");
+        return Component.literal("[" + s.message(p,key).getString() + "] ")
+                .withStyle(style -> style.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,command)));
+    }
+
     private void manage(CommandSourceStack src,String action,Account a) {
         var l = s.online.get(a.uuid());
         AuthServer.LOG.info("LoongAuth {} target={}",action,a.uuid());
         switch (action) {
-            case "info" -> send(src,"account","player",a.name(),"uuid",a.uuid(),"state",
-                    l == null ? (a.resetting() ? "RESET" : "OFFLINE") : l.state.name());
             case "unlock" -> {
                 s.sessions.unlock(a.uuid());
                 send(src,"cleared");
@@ -202,18 +293,18 @@ final class Admin {
     }
 
     private void deliver(CommandSourceStack src,String name,String code) {
+        privateReply(src,s.message(src.getPlayer(),"code","player",name,"code",code));
+    }
+
+    // Avoid the server log appender for private results requested at the console.
+    private void privateReply(CommandSourceStack src,Component message) {
         if (src.getPlayer() != null) {
-            send(src,"code","player",name,"code",code);
-            return;
-        }
-        // Console messages are persisted by Minecraft's log appender.
-        var terminal = System.console();
-        if (terminal != null) {
-            terminal.writer().println(s.message(null,"code","player",name,"code",code).getString());
-            terminal.writer().flush();
+            src.getPlayer().sendSystemMessage(message);
+        } else if (System.console() != null) {
+            System.console().writer().println(message.getString());
+            System.console().writer().flush();
         } else {
-            // System.out may be redirected to a Minecraft logger. Write only to the operator stream.
-            OperatorOutput.OUT.println(s.message(null,"code","player",name,"code",code).getString());
+            OperatorOutput.OUT.println(message.getString());
         }
     }
 

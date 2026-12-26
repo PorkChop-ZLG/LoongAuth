@@ -30,5 +30,12 @@ versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
+[[dependencies.${mod_id}]]
+modId="authshield"
+type="incompatible"
+reason="LoongAuth and AuthShield both handle login commands. Remove one of the two mods."
+ordering="NONE"
+side="BOTH"
+
 [[mixins]]
 config="loongauth.hooks.json"

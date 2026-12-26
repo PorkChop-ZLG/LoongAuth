@@ -6,7 +6,7 @@
 
 如果没有私密入口，请先登录 GitHub。仍无法使用时，只需在公开 Issue 中请求维护者开启私密报告，标题可写「请开启私密漏洞报告」。请把漏洞细节留到私密渠道可用后再发送。
 
-当前维护目标为 Minecraft 1.21.1 上的 LoongAuth 1.0 系列。测试构建请附提交编号。报告可用中文或英文，建议包含以下信息。
+当前维护目标为 Minecraft 1.21.1 上的 LoongAuth 1.1 系列。测试构建请附提交编号。报告可用中文或英文，建议包含以下信息。
 
 - LoongAuth、NeoForge、Minecraft、Java 版本，独立服或局域网环境，以及是否启用正版验证、代理或免密重连。
 - 影响范围、预期行为和实际结果。能安全复现时，提供在自己控制的隔离测试环境中使用虚构账号的最短步骤。
@@ -20,7 +20,7 @@ For suspected unauthorized actions, account takeover or exposure of private data
 
 If the option is missing, sign in to GitHub first. If it is still unavailable, open a public issue asking only to enable private reporting. Keep all details private until the channel is available.
 
-Maintenance currently targets LoongAuth 1.0.x for Minecraft 1.21.1. Reports in English or Chinese are welcome. Include the following where possible.
+Maintenance currently targets LoongAuth 1.1.x for Minecraft 1.21.1. Reports in English or Chinese are welcome. Include the following where possible.
 
 - LoongAuth, NeoForge, Minecraft and Java versions, plus the commit ID for a test build. Mention dedicated or LAN hosting, online mode, proxies and session settings.
 - Impact, expected behavior and observed results. If safe, describe the smallest reproduction using fictitious accounts in an isolated environment you control.

@@ -16,14 +16,22 @@ LoongAuth keeps the big title but gives it a short lifetime. The server refreshe
 
 Minecraft 1.21.1 · NeoForge 21.1.236 or later · Java 21
 
-- **Dedicated server** — Put `loongauth-1.0.0.jar` in the server’s `mods` folder. Offline servers require passwords by default. Online-mode servers skip the extra login by default.
+- **Dedicated server** — Put `loongauth-1.1.0.jar` in the server’s `mods` folder. Offline servers require passwords by default. Online-mode servers skip the extra login by default.
 - **Open to LAN** — Install the mod on the host’s client. The host plays as usual. Guests log in, and each world has its own accounts.
 
+> **Incompatible mod · AuthShield**　Both mods handle registration and login commands. NeoForge blocks startup if both are installed on the same dedicated server or LAN host. Keep only one.
+
 > **Moving an existing server?** Registration starts open. LoongAuth does not import AuthShield passwords. Restrict access, back up the world and old accounts, then follow the [invite-only setup guide](docs/Setup.md). Verify each returning player before sending a code so someone else cannot claim their name.
+
+## Login records
+
+When authentication is active, LoongAuth stores registration and successful sign-in IPs in the local account database. Authorized operators can check `/la ip <name>` and `/la iphistory <name>`. Addresses can be shared by families, schools or proxies. See [access and retention](docs/Setup.md#login-records).
 
 ## Joining a server
 
 Follow the title to register on your first visit. Log in on later visits. You can look around while waiting, but movement, item interactions and chat are restricted. Prompts follow your game language, with English, Simplified Chinese and Traditional Chinese included.
+
+You have five minutes by default to register or log in. Click the command in chat to fill in its prefix, then type the remaining arguments yourself.
 
 | What you want to do | Command |
 | --- | --- |
@@ -38,7 +46,7 @@ Use a password unique to this server. Client command history, other mods and hos
 
 ## Do I have to log in again after a disconnect?
 
-By default, yes. Server owners can edit the existing `[sessions]` section in `config/loongauth/config.toml` to allow a short reconnect window.
+Fresh installs allow a short reconnect window by default. Upgrades keep existing values. Check `[sessions]` in `config/loongauth/config.toml`.
 
 ```toml
 [sessions]
@@ -47,7 +55,7 @@ timeoutMinutes = 10
 allowOperators = false
 ```
 
-Run `loongauth reload` in the server console. With these settings, signed-in players who are not operators can reconnect within 10 minutes of leaving, using the same identity and network address. Logging out, getting kicked or restarting the server requires a fresh login. Leave this feature off if a proxy or shared network makes player addresses indistinguishable.
+Run `loongauth reload` in the server console. With these settings, signed-in players who are not operators can reconnect within 10 minutes of leaving, using the same identity and network address. Logging out, getting kicked or restarting the server requires a fresh login. Set `enabled = false` if a proxy or shared network makes player addresses indistinguishable.
 
 ## Can the title still appear in singleplayer?
 
@@ -56,7 +64,7 @@ Briefly. If you disconnect before logging in, the last clear message may never r
 ## Server owners and developers
 
 - [Setup guide](docs/Setup.md) · Invitations, password resets, translations, backups and recovery
-- [Authentication API and Java examples](docs/API.en.md) · [Design in Chinese](docs/设计文档.md) · Start quests or grant rewards after login
+- [Authentication API and Java examples](docs/API.en.md) · [Design in Chinese](docs/1.1.0-设计文档.md) · Start quests or grant rewards after login
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/PorkChop-ZLG/LoongAuth/issues/new/choose)
 - [Report security issues privately](SECURITY.md) · Keep vulnerability details, passwords, one-time codes and account databases private.
 

@@ -70,6 +70,15 @@ public final class Messages {
                                 + ", expected " + variables(canonical));
                     }
                 }
+                // Older complete language files lack the 1.1 keys. Keep their edits on disk and
+                // fill only the new templates. Partial custom packs retain per-key fallback.
+                if (BUILT_INS.contains(code)) {
+                    var merged = new HashMap<>(entries);
+                    read(resource(code),code).forEach((key,value) -> {
+                        if (key.startsWith("v11.")) merged.putIfAbsent(key,value);
+                    });
+                    entries = Map.copyOf(merged);
+                }
                 languages.put(code, entries);
             }
         }

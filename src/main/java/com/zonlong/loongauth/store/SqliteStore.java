@@ -29,7 +29,7 @@ import java.util.UUID;
  * No SQL credentials, raw one-time codes or password material are included in diagnostics.
  */
 public final class SqliteStore implements AccountStore {
-    private static final int SCHEMA = 1;
+    private static final int SCHEMA = 2;
     private static final int APPLICATION_ID = 0x4c414431; // LAD1
     private static final String COLUMNS = "uuid,name,password_hash,reset_digest IS NOT NULL AS resetting";
     private final Connection db;
@@ -64,19 +64,32 @@ public final class SqliteStore implements AccountStore {
         try {
             try (Statement statement = db.createStatement()) {
                 statement.execute("PRAGMA busy_timeout = 5000");
+                statement.execute("PRAGMA foreign_keys = ON");
                 statement.execute("PRAGMA synchronous = FULL");
                 statement.execute("PRAGMA trusted_schema = OFF");
             }
             if (fresh) {
                 transaction(this::createSchema);
             }
-            databaseId = validate(db);
+            int version;
+            try (Statement statement = db.createStatement()) {
+                version = Integer.parseInt(scalar(statement, "PRAGMA user_version"));
+            }
+            if (version != 1 && version != SCHEMA) throw new SQLException("Unsupported account schema");
+            databaseId = validate(db, version);
             // SQLite may fall back to read-only mode. Detect it before allowing any logins.
             update("UPDATE accounts SET last_auth_ms = last_auth_ms WHERE 0");
             if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
                 Files.writeString(marker, databaseId, StandardOpenOption.CREATE_NEW);
             }
             ensurePresent();
+            if (version == 1) {
+                snapshot("before-v2-", 1);
+                transaction(() -> {
+                    upgradeSchema();
+                    validate(db, SCHEMA);
+                });
+            }
         } catch (IOException | SQLException | RuntimeException ex) {
             try {
                 db.close();
@@ -94,7 +107,6 @@ public final class SqliteStore implements AccountStore {
     private void createSchema() throws SQLException {
         try (Statement schema = db.createStatement()) {
             schema.execute("PRAGMA application_id = " + APPLICATION_ID);
-            schema.execute("PRAGMA user_version = " + SCHEMA);
             schema.execute("CREATE TABLE metadata (database_id TEXT PRIMARY KEY NOT NULL)");
             schema.execute("""
                     CREATE TABLE accounts (
@@ -123,12 +135,42 @@ public final class SqliteStore implements AccountStore {
             schema.execute("CREATE INDEX invitations_by_name ON invitations (name_key, status)");
         }
         update("INSERT INTO metadata(database_id) VALUES (?)", UUID.randomUUID().toString());
+        upgradeSchema();
     }
 
-    private static String validate(Connection connection) throws SQLException {
+    private void upgradeSchema() throws SQLException {
+        try (Statement schema = db.createStatement()) {
+            schema.execute("ALTER TABLE accounts ADD COLUMN registered_ip TEXT");
+            schema.execute("ALTER TABLE accounts ADD COLUMN last_ip TEXT");
+            schema.execute("ALTER TABLE accounts ADD COLUMN auth_count INTEGER NOT NULL DEFAULT 0");
+            schema.execute("""
+                    CREATE TABLE ip_history (
+                        uuid TEXT NOT NULL REFERENCES accounts(uuid) ON DELETE CASCADE,
+                        ip TEXT NOT NULL, first_ms INTEGER NOT NULL, last_ms INTEGER NOT NULL,
+                        uses INTEGER NOT NULL, PRIMARY KEY(uuid,ip)
+                    ) WITHOUT ROWID
+                    """);
+            schema.execute("CREATE INDEX history_by_address ON ip_history(ip,uuid)");
+            schema.execute("CREATE INDEX history_by_time ON ip_history(uuid,last_ms DESC,ip)");
+            schema.execute("CREATE INDEX history_expiry ON ip_history(last_ms)");
+            schema.execute("CREATE INDEX registered_by_address ON accounts(registered_ip)");
+            schema.execute("CREATE INDEX last_by_address ON accounts(last_ip)");
+            // Keep this UNION ungrouped so SQLite can push address and account filters into each index.
+            // Queries deduplicate registration, last IP and rolling history after filtering.
+            schema.execute("""
+                    CREATE VIEW known_addresses AS
+                    SELECT uuid,ip,last_ms AS seen FROM ip_history
+                    UNION ALL SELECT uuid,registered_ip,created_ms FROM accounts WHERE registered_ip IS NOT NULL
+                    UNION ALL SELECT uuid,last_ip,last_auth_ms FROM accounts WHERE last_ip IS NOT NULL
+                    """);
+            schema.execute("PRAGMA user_version = " + SCHEMA);
+        }
+    }
+
+    private static String validate(Connection connection, int version) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             if (!Integer.toString(APPLICATION_ID).equals(scalar(statement, "PRAGMA application_id"))
-                    || !Integer.toString(SCHEMA).equals(scalar(statement, "PRAGMA user_version"))) {
+                    || !Integer.toString(version).equals(scalar(statement, "PRAGMA user_version"))) {
                 throw new SQLException("Unrecognized LoongAuth database or unsupported schema version");
             }
             if (!"ok".equals(scalar(statement, "PRAGMA quick_check"))) {
@@ -136,6 +178,11 @@ public final class SqliteStore implements AccountStore {
             }
             statement.execute("SELECT " + COLUMNS + ",name_key,created_ms,last_auth_ms,reset_expires_ms FROM accounts LIMIT 0");
             statement.execute("SELECT id,name,name_key,digest,expires_ms,status FROM invitations LIMIT 0");
+            if (version == SCHEMA) {
+                statement.execute("SELECT auth_count,registered_ip,last_ip FROM accounts LIMIT 0");
+                statement.execute("SELECT uuid,ip,first_ms,last_ms,uses FROM ip_history LIMIT 0");
+                statement.execute("SELECT uuid,ip,seen FROM known_addresses LIMIT 0");
+            }
             String id = scalar(statement, "SELECT database_id FROM metadata");
             if (id == null || id.length() != 36) {
                 throw new SQLException("Invalid account database identity");
@@ -211,7 +258,8 @@ public final class SqliteStore implements AccountStore {
     }
 
     @Override
-    public void register(UUID uuid, String name, String hash, String inviteOrNull) throws SQLException {
+    public void register(UUID uuid, String name, String hash, String inviteOrNull, String ip,
+                         boolean autoLogin, int maxAddresses) throws SQLException {
         ensurePresent();
         String nameKey = key(name);
         transaction(() -> {
@@ -225,19 +273,120 @@ public final class SqliteStore implements AccountStore {
             if (find(uuid, name).isPresent()) {
                 throw new IdentityConflictException();
             }
-            update("INSERT INTO accounts(uuid,name,name_key,password_hash,created_ms) VALUES(?,?,?,?,?)",
-                    uuid.toString(), name, nameKey, hash, now);
+            update("INSERT INTO accounts(uuid,name,name_key,password_hash,created_ms,registered_ip) VALUES(?,?,?,?,?,?)",
+                    uuid.toString(), name, nameKey, hash, now, ip.isEmpty() ? null : ip);
+            if (autoLogin) recordSuccess(uuid, ip, maxAddresses);
             // Older unused invitations must not authorize a new claim after an administrator deletes the account.
             update("UPDATE invitations SET status='REVOKED' WHERE name_key=? AND status='OPEN'", nameKey);
         });
     }
 
     @Override
-    public void markAuthenticated(UUID uuid) throws SQLException {
+    public void markAuthenticated(UUID uuid, String ip, int maxAddresses) throws SQLException {
         ensurePresent();
-        if (update("UPDATE accounts SET last_auth_ms=? WHERE uuid=? AND reset_digest IS NULL",
-                clock.millis(), uuid.toString()) != 1) {
+        transaction(() -> recordSuccess(uuid, ip, maxAddresses));
+    }
+
+    private void recordSuccess(UUID uuid, String ip, int maxAddresses) throws SQLException {
+        long now = clock.millis();
+        String id = uuid.toString();
+        if (update("""
+                UPDATE accounts SET last_auth_ms=?, last_ip=?, auth_count=auth_count+1
+                WHERE uuid=? AND reset_digest IS NULL
+                """, now, ip.isEmpty() ? null : ip, id) != 1) {
             throw new SQLException("Account no longer available for authentication");
+        }
+        if (ip.isEmpty()) return;
+        update("""
+                INSERT INTO ip_history(uuid,ip,first_ms,last_ms,uses) VALUES(?,?,?,?,1)
+                ON CONFLICT(uuid,ip) DO UPDATE SET last_ms=excluded.last_ms,uses=uses+1
+                """, id, ip, now, now);
+        if (maxAddresses > 0) update("""
+                DELETE FROM ip_history WHERE uuid=? AND ip IN (
+                    SELECT ip FROM ip_history WHERE uuid=? ORDER BY last_ms DESC,ip LIMIT -1 OFFSET ?
+                )
+                """, id, id, maxAddresses);
+    }
+
+    @Override
+    public void pruneHistory(int days, int maxAddresses) throws SQLException {
+        ensurePresent();
+        transaction(() -> {
+            if (days > 0) update("DELETE FROM ip_history WHERE last_ms < ?", clock.millis() - days * 86_400_000L);
+            if (maxAddresses > 0) update("""
+                    DELETE FROM ip_history WHERE (uuid,ip) IN (
+                        SELECT uuid,ip FROM (
+                            SELECT uuid,ip,row_number() OVER (PARTITION BY uuid ORDER BY last_ms DESC,ip) AS rn
+                            FROM ip_history
+                        ) WHERE rn>?
+                    )
+                    """, maxAddresses);
+        });
+    }
+
+    @Override
+    public Profile profile(String name) throws SQLException {
+        ensurePresent();
+        try (var query = db.prepareStatement("""
+                SELECT uuid,name,reset_digest IS NOT NULL,created_ms,last_auth_ms,auth_count,registered_ip,last_ip
+                FROM accounts WHERE name_key=?
+                """)) {
+            query.setString(1, key(name));
+            try (var r = query.executeQuery()) {
+                return !r.next() ? null : new Profile(UUID.fromString(r.getString(1)),r.getString(2),
+                        r.getBoolean(3),r.getLong(4),r.getLong(5),r.getLong(6),r.getString(7),r.getString(8));
+            }
+        }
+    }
+
+    @Override
+    public Page history(String name, int page) throws SQLException {
+        return page("""
+                SELECT ip,first_ms,last_ms,uses FROM ip_history
+                WHERE uuid=(SELECT uuid FROM accounts WHERE name_key=?) ORDER BY last_ms DESC,ip
+                """,key(name),page);
+    }
+
+    @Override
+    public Page lookup(String address, int page) throws SQLException {
+        return page("""
+                SELECT a.name,0,max(k.seen),0 FROM known_addresses k JOIN accounts a USING(uuid)
+                WHERE k.ip=? GROUP BY a.uuid ORDER BY 3 DESC,a.name
+                """,address,page);
+    }
+
+    @Override
+    public Page related(String name, int page) throws SQLException {
+        return page("""
+                WITH mine AS (
+                    SELECT uuid,ip,max(seen) AS seen FROM known_addresses
+                    WHERE uuid=(SELECT uuid FROM accounts WHERE name_key=?) GROUP BY uuid,ip
+                ), other AS (
+                    SELECT uuid,ip,max(seen) AS seen FROM known_addresses
+                    WHERE ip IN (SELECT ip FROM mine) GROUP BY uuid,ip
+                )
+                SELECT a.name,0,max(min(mine.seen,other.seen)),count(*) AS shared
+                FROM mine JOIN other ON mine.ip=other.ip AND mine.uuid<>other.uuid
+                JOIN accounts a ON a.uuid=other.uuid
+                GROUP BY a.uuid ORDER BY shared DESC,3 DESC,a.name
+                """,key(name),page);
+    }
+
+    private Page page(String sql, String target, int page) throws SQLException {
+        ensurePresent();
+        if (page < 1) throw new IllegalArgumentException("Invalid page");
+        try (var q = db.prepareStatement(sql + " LIMIT ? OFFSET ?")) {
+            q.setString(1,target);
+            q.setInt(2,PAGE_SIZE + 1);
+            q.setLong(3,(page - 1L) * PAGE_SIZE);
+            var rows = new java.util.ArrayList<Entry>();
+            try (var r = q.executeQuery()) {
+                while (r.next()) {
+                    if (rows.size() == PAGE_SIZE) return new Page(List.copyOf(rows),true);
+                    rows.add(new Entry(r.getString(1),r.getLong(2),r.getLong(3),r.getLong(4)));
+                }
+            }
+            return new Page(List.copyOf(rows),false);
         }
     }
 
@@ -266,6 +415,17 @@ public final class SqliteStore implements AccountStore {
                 UPDATE accounts SET password_hash=?,reset_digest=NULL,reset_expires_ms=NULL
                 WHERE uuid=? AND reset_digest=? AND reset_expires_ms>?
                 """, newHash, uuid.toString(), digest("reset", rawCode), clock.millis()) == 1;
+    }
+
+    @Override
+    public boolean resetAndAuthenticate(UUID uuid, String rawCode, String hash, String ip, int maxAddresses)
+            throws SQLException {
+        boolean[] changed = {false};
+        transaction(() -> {
+            changed[0] = reset(uuid,rawCode,hash);
+            if (changed[0]) recordSuccess(uuid,ip,maxAddresses);
+        });
+        return changed[0];
     }
 
     @Override
@@ -326,9 +486,16 @@ public final class SqliteStore implements AccountStore {
             throw new IllegalArgumentException("Retain at least one backup");
         }
         ensurePresent();
+        Path snapshot = snapshot("accounts-", SCHEMA);
+        Path backups = snapshot.getParent();
+        pruneBackups(backups, snapshot, keep);
+        return snapshot;
+    }
+
+    private Path snapshot(String prefix, int version) throws IOException, SQLException {
         Path backups = Files.createDirectories(file.resolveSibling("backups"));
         Path temp = Files.createTempFile(backups, "accounts-", ".partial");
-        Path snapshot = backups.resolve("accounts-" + clock.millis() + "-" + UUID.randomUUID() + ".db");
+        Path snapshot = backups.resolve(prefix + clock.millis() + "-" + UUID.randomUUID() + ".db");
         try {
             // VACUUM INTO includes committed pages even when SQLite is operating in WAL mode.
             try (PreparedStatement copy = db.prepareStatement("VACUUM INTO ?")) {
@@ -336,7 +503,7 @@ public final class SqliteStore implements AccountStore {
                 copy.execute();
             }
             try (Connection check = connect(temp, "ro")) {
-                if (!databaseId.equals(validate(check))) {
+                if (!databaseId.equals(validate(check, version))) {
                     throw new SQLException("Backup identity mismatch");
                 }
             }
@@ -345,6 +512,10 @@ public final class SqliteStore implements AccountStore {
             Files.deleteIfExists(temp);
         }
 
+        return snapshot;
+    }
+
+    private static void pruneBackups(Path backups, Path snapshot, int keep) throws IOException {
         // Do not prune other tools' files, or the new snapshot if the system clock moved backwards.
         try (var listing = Files.list(backups)) {
             List<Path> obsolete = listing.filter(p -> !p.equals(snapshot))
@@ -355,7 +526,6 @@ public final class SqliteStore implements AccountStore {
                 Files.deleteIfExists(old);
             }
         }
-        return snapshot;
     }
 
     private int update(String sql, Object... values) throws SQLException {

@@ -17,10 +17,11 @@ public record Settings(
         int registerSeconds, int loginSeconds, boolean sessions, int timeoutMinutes, boolean allowOperators,
         boolean autoLanguage, String fallback, boolean title, boolean subtitle, boolean actionBar,
         boolean chat, String serverName, int chatReminderSeconds, int minLength, int maxLength, int maxFailures,
-        int cooldownMinutes, boolean firstSpawn, int intervalHours, int keep, boolean aliases) {
+        int cooldownMinutes, boolean firstSpawn, int intervalHours, int keep, boolean aliases,
+        boolean detailed, boolean showInLogs, int retentionDays, int maxEntriesPerAccount) {
 
     private static final String DEFAULTS = """
-            # LoongAuth 1.0 | UTF-8
+            # LoongAuth 1.1 | UTF-8
             # Use /loongauth reload after editing. Restart to change authentication scope or command aliases.
             # 修改后执行 /loongauth reload。认证范围或命令别名变更需要重启。
             [server]
@@ -42,13 +43,13 @@ public record Settings(
 
             [timeouts]
             # Positive seconds. 注册和登录时限，单位秒。
-            registerSeconds = 120
-            loginSeconds = 60
+            registerSeconds = 300
+            loginSeconds = 300
 
             [sessions]
             # Reconnect from the same address. Disable behind shared addresses or untrusted proxies.
-            # 同地址免密重连。在共享出口或不可信的代理环境中请保持关闭。
-            enabled = false
+            # 同地址免密重连。在共享出口或不可信的代理环境中请关闭此项。
+            enabled = true
             # Minutes from disconnect. Zero disables automatic login.
             # 从离服起计算，单位分钟。设为 0 禁用免密。
             timeoutMinutes = 10
@@ -68,7 +69,19 @@ public record Settings(
             actionBar = true
             chat = true
             # Zero sends only the initial chat prompt. 设为 0 仅在首次显示聊天提示。
-            chatReminderSeconds = 15
+            chatReminderSeconds = 30
+
+            [logging]
+            # Include authentication stages, failures and timing. 记录认证阶段、失败与耗时。
+            detailed = false
+
+            [ipHistory]
+            # Successful addresses are stored. Zero means unlimited for each limit.
+            # 始终记录成功认证地址。下列两项设为 0 分别表示不限天数或数量。
+            retentionDays = 365
+            maxEntriesPerAccount = 50
+            # Include addresses in LoongAuth logs. 日志是否显示连接 IP，与详细日志开关独立。
+            showInLogs = false
 
             [password]
             # Unicode code points. 密码长度以 Unicode 码点计。
@@ -215,7 +228,10 @@ public record Settings(
                     min, number("password.maxLength", min, 128),
                     number("limits.maxFailures", 1, 100), number("limits.cooldownMinutes", 1, 43_200),
                     flag("firstSpawn.enabled"), number("backup.intervalHours", 1, 8760),
-                    number("backup.keep", 1, 10_000), flag("commands.aliases"));
+                    number("backup.keep", 1, 10_000), flag("commands.aliases"),
+                    flag("logging.detailed"), flag("ipHistory.showInLogs"),
+                    number("ipHistory.retentionDays",0,365_000),
+                    number("ipHistory.maxEntriesPerAccount",0,1_000_000));
         }
     }
 }

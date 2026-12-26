@@ -2,7 +2,7 @@
 
 [English](API.en.md) · [查询接口](../src/main/java/com/zonlong/loongauth/api/LoongAuthAPI.java) · [状态](../src/main/java/com/zonlong/loongauth/api/AuthState.java) · [事件](../src/main/java/com/zonlong/loongauth/api/AuthEvents.java)
 
-适用于 LoongAuth 1.0.0、Minecraft 1.21.1、NeoForge 21.1.236 起及 Java 21。公共类型都在 `com.zonlong.loongauth.api`。从逻辑服务端线程查询，每次实际使用技能或发放奖励前检查当前玩家。不要把认证结果长期缓存在 UUID 上。
+适用于 LoongAuth 1.1.0、Minecraft 1.21.1、NeoForge 21.1.236 起及 Java 21。公共类型都在 `com.zonlong.loongauth.api`。从逻辑服务端线程查询，每次实际使用技能或发放奖励前检查当前玩家。不要把认证结果长期缓存在 UUID 上。
 
 ## 接入方式
 
@@ -10,7 +10,7 @@
 
 ```groovy
 dependencies {
-    compileOnly files('libs/loongauth-1.0.0.jar')
+    compileOnly files('libs/loongauth-1.1.0.jar')
 }
 ```
 

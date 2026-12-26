@@ -2,7 +2,7 @@
 
 [简体中文](API.md) · [Queries](../src/main/java/com/zonlong/loongauth/api/LoongAuthAPI.java) · [States](../src/main/java/com/zonlong/loongauth/api/AuthState.java) · [Events](../src/main/java/com/zonlong/loongauth/api/AuthEvents.java)
 
-For LoongAuth 1.0.0 on Minecraft 1.21.1 with NeoForge and Java 21. Public types live in `com.zonlong.loongauth.api`. Query on the logical server thread and check the current player again when executing a skill or granting a reward. Avoid caching access by UUID.
+For LoongAuth 1.1.0 on Minecraft 1.21.1 with NeoForge and Java 21. Public types live in `com.zonlong.loongauth.api`. Query on the logical server thread and check the current player again when executing a skill or granting a reward. Avoid caching access by UUID.
 
 ## Optional integration
 
@@ -10,7 +10,7 @@ Build LoongAuth, copy the resulting JAR to the consuming project’s `libs/` dir
 
 ```groovy
 dependencies {
-    compileOnly files('libs/loongauth-1.0.0.jar')
+    compileOnly files('libs/loongauth-1.1.0.jar')
 }
 ```
 
