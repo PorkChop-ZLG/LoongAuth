@@ -6,6 +6,7 @@
     "EntityMixin",
     "FoodDataMixin",
     "PlayerMixin",
+    "ServerCommonPacketListenerMixin",
     "ServerGamePacketListenerMixin"
   ],
   "injectors": { "defaultRequire": 1 }

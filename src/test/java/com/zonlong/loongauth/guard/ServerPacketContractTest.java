@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -33,6 +34,12 @@ class ServerPacketContractTest {
             if (instruction instanceof MethodInsnNode call) names.add(call.owner + "." + call.name);
         }
         return names;
+    }
+
+    private static Object value(AnnotationNode annotation, String key) {
+        int index = annotation.values.indexOf(key);
+        assertTrue(index >= 0, key);
+        return annotation.values.get(index + 1);
     }
 
     @Test
@@ -66,5 +73,33 @@ class ServerPacketContractTest {
             }
         }
         assertTrue(checked > 0, "No packet mixin selectors checked");
+    }
+
+    @Test
+    void customPayloadGuardTargetsModDispatchAfterNegotiation() throws IOException {
+        var game = read(LISTENER).methods.stream().filter(m -> m.name.equals("handleCustomPayload"))
+                .findFirst().orElseThrow();
+        assertTrue(calls(game).stream().anyMatch(s -> s.endsWith("ServerCommonPacketListenerImpl.handleCustomPayload")));
+        var common = read("/net/minecraft/server/network/ServerCommonPacketListenerImpl.class");
+        var handler = common.methods.stream().filter(m -> m.name.equals("handleCustomPayload")).findFirst().orElseThrow();
+        var registryCalls = calls(handler).stream().filter(s -> s.contains("NetworkRegistry."))
+                .map(s -> s.substring(s.lastIndexOf('.') + 1)).toList();
+        assertEquals(List.of("onMinecraftRegister", "onMinecraftUnregister", "checkCommonVersion",
+                "onCommonRegister", "isModdedPayload", "handleModdedPayload"), registryCalls);
+
+        var mixin = read("/com/zonlong/loongauth/mixin/ServerCommonPacketListenerMixin.class");
+        var hook = mixin.methods.stream().filter(m -> m.name.equals("loongauth$rejectUnauthenticatedPayload"))
+                .findFirst().orElseThrow();
+        var inject = hook.visibleAnnotations.stream()
+                .filter(a -> a.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")).findFirst().orElseThrow();
+        assertEquals(List.of(handler.name), value(inject, "method"));
+        assertEquals(true, value(inject, "cancellable"));
+        var at = (AnnotationNode) ((List<?>) value(inject, "at")).getFirst();
+        assertEquals("INVOKE", value(at, "value"));
+        var dispatch = (MethodInsnNode) java.util.Arrays.stream(handler.instructions.toArray())
+                .filter(i -> i instanceof MethodInsnNode m && m.name.equals("handleModdedPayload")).findFirst().orElseThrow();
+        assertEquals("L" + dispatch.owner + ";" + dispatch.name + dispatch.desc, value(at, "target"));
+        assertTrue(calls(hook).stream().anyMatch(s -> s.endsWith("LoongAuth.blockModdedPayload")));
+        assertTrue(calls(hook).stream().anyMatch(s -> s.endsWith("CallbackInfo.cancel")));
     }
 }

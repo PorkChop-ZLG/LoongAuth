@@ -29,6 +29,7 @@ final class AuthServer {
     final boolean enabled, aliases;
     final Path spawnFile;
     final Sessions sessions = new Sessions();
+    final PayloadAccess<ServerGamePacketListenerImpl> payloads;
     final Set<ServerGamePacketListenerImpl> kicked = Collections.newSetFromMap(
             new com.google.common.collect.MapMaker().weakKeys().makeMap());
     final Map<UUID, Login> online = new HashMap<>();
@@ -60,6 +61,7 @@ final class AuthServer {
         }
         enabled = !server.isDedicatedServer() ? cfg.guests() :
                 cfg.mode().equals("ON") || (cfg.mode().equals("AUTO") && !server.usesAuthentication());
+        payloads = new PayloadAccess<>(enabled);
         aliases = cfg.aliases();
         admin = new Admin(this);
         if (enabled && server.isDedicatedServer()) initialize();
@@ -125,7 +127,11 @@ final class AuthServer {
     }
 
     void join(ServerPlayer p) {
-        if (state(p) == EXEMPT) return;
+        if (!enabled) return;
+        if (state(p) == EXEMPT) {
+            payloads.allow(p.connection);
+            return;
+        }
         if (!started) initialize();
         Login l = new Login(this,p);
         if (online.putIfAbsent(p.getUUID(),l) != null) {
@@ -145,6 +151,7 @@ final class AuthServer {
     }
 
     void leave(ServerPlayer p) {
+        payloads.revoke(p.connection);
         boolean forced = kicked.remove(p.connection);
         Login l = online.get(p.getUUID());
         if (l == null || l.player != p) return;
@@ -194,6 +201,7 @@ final class AuthServer {
 
     void stop() {
         stopping = true;
+        payloads.clear();
         for (Login l : List.copyOf(online.values())) leave(l.player);
         pending.clear();
         kicked.clear();
