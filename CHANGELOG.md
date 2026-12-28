@@ -1,5 +1,10 @@
 # 更新日志 · Changelog
 
+## 1.1.1 · 未发布 / Unreleased
+
+- 启用认证时，玩家完成登录前会拦截游戏阶段发往服务端的 NeoForge 模组自定义消息。登录后放行，登出后重新拦截。无需新增配置。感谢 [@wuhanhao456](https://github.com/wuhanhao456) 贡献 [#1](https://github.com/PorkChop-ZLG/LoongAuth/pull/1)。
+- With authentication enabled, LoongAuth blocks serverbound NeoForge mod payloads during play until the player signs in. Signing out restores the restriction. No new configuration is required. Thanks to [@wuhanhao456](https://github.com/wuhanhao456) for [#1](https://github.com/PorkChop-ZLG/LoongAuth/pull/1).
+
 ## 1.1.0 · 未发布 / Unreleased
 
 ### 更新
