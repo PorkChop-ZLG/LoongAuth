@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -87,6 +88,11 @@ public final class LoongAuth {
         var s = get(server);
         return s != null && s.enabled && server.isSameThread()
             && (server.getPlayerList().getPlayer(id) != null || server.getPlayerList().getPlayerByName(name) != null);
+    }
+
+    public static boolean blockModdedPayload(MinecraftServer server, ServerGamePacketListenerImpl listener) {
+        var s = get(server);
+        return s != null && s.payloads.blocked(listener);
     }
 
     public static void kicked(ServerPlayer p) {

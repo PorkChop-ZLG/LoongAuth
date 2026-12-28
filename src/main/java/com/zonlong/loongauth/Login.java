@@ -133,6 +133,7 @@ final class Login {
     }
 
     void logout(Exit reason, boolean reset) {
+        s.payloads.revoke(player.connection);
         boolean wasOnline = state == AUTHENTICATED;
         generation++;
         changing = false;
@@ -149,6 +150,7 @@ final class Login {
 
     void deny(String key) {
         if (closed) return;
+        s.payloads.revoke(player.connection);
         s.pending.remove(this);
         if (key.equals("timeout")) key = registering ? "v11.register.timeout" : "v11.login.timeout";
         log("denied " + key);
@@ -290,6 +292,7 @@ final class Login {
         Guard.release(player);
         s.pending.remove(this);
         state = AUTHENTICATED;
+        s.payloads.allow(player.connection);
         log("authenticated " + reason);
         nextAttempt = 0;
         String message = switch (reason) {
