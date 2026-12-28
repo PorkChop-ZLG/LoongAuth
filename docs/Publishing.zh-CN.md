@@ -23,7 +23,15 @@ Modrinth 对图标、横幅、描述和图库均限制 AI 生成或衍生图片�
 | 作者 | PorkChop-ZLG | PorkChop-ZLG |
 | 头像 | [400 × 400 PNG](images/loongauth-curseforge-400.png) | 见上方图片来源说明 |
 
-短名以各平台实际可用性为准。项目字段参考 [CurseForge 创建指南](https://support.curseforge.com/support/solutions/articles/9000197241-creating-and-submitting-a-project)、[审核规则](https://support.curseforge.com/support/solutions/articles/9000197279-moderation-policies)及 [Modrinth 项目字段](https://docs.modrinth.com/api/operations/createproject/)。正文为纯文本可读的 Markdown，图库单独上传。若使用 CurseForge 富文本编辑器，请粘贴排版后的正文或切换 Markdown。英文稿中的公开链接已检查。
+短名以各平台实际可用性为准。项目字段参考 [CurseForge 创建指南](https://support.curseforge.com/support/solutions/articles/9000197241-creating-and-submitting-a-project)、[审核规则](https://support.curseforge.com/support/solutions/articles/9000197279-moderation-policies)及 [Modrinth 项目字段](https://docs.modrinth.com/api/operations/createproject/)。建议使用 Markdown 编辑器。正文中有 5 个默认收起的区域，分别为玩家指令、账号与服务器管理、IP 查询、服主专属指令和默认配置。
+
+## 复制与配图
+
+1. 在离线页选择目标平台和英文稿，分别复制简介与正文。ZIP 内 `English/<平台>/Description.md` 与未填图链时的复制结果一致。中文稿只供审阅。
+2. 离线页与 docs 下的 Markdown 按 01 登录、06 登录成功、03 邀请注册的顺序配图。线上使用时，可先上传图片，再在离线页的“设置正文图片链接”填入当前平台的 HTTPS 图片直链，重新复制正文。未填写的图不会插入，图库可单独上传。两个平台的图链分别填写，刷新后清空。请勿直接把 docs 下的本地图片路径粘贴到平台。
+3. 在平台预览中检查表格、指令参数和图片。[Modrinth 的正文组件](https://github.com/modrinth/code/blob/main/packages/ui/src/components/base/MarkdownBody.vue)有折叠区样式。[CurseForge 编辑器说明](https://support.curseforge.com/support/solutions/articles/9000199552)提供 Markdown 选项，但未明确承诺保留折叠标签。如出现原始标签或所有表格平铺，可使用离线页的精简备用稿，或 ZIP 内的 `English/CurseForge/Description-compact.md`。该稿保留服主手册链接。
+
+## 项目链接
 
 - 源码 — https://github.com/PorkChop-ZLG/LoongAuth
 - 问题反馈 — https://github.com/PorkChop-ZLG/LoongAuth/issues
